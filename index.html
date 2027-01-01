@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mahalle Tahliye Simülatörü</title>
+<link rel="stylesheet" href="kutuphane/leaflet.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="acilis.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;700&display=swap" media="print" onload="this.media='all'">
+</head>
+<body class="rehberli">
+<div id="acilis" onanimationend="if (event.target === this) this.remove(); else if (event.animationName === 'acilis-dol') this.dataset.doldu = 1">
+  <div class="harita"></div><div class="perde"></div>
+  <div class="yazi">
+    <h1>İlk 15 Dakika</h1>
+    <p>Deprem Sonrası Toplanma Alanlarına Erişimin Mahalle Ölçeğinde Simülasyonu</p>
+    <div class="cizgi"><i></i></div>
+  </div>
+  <small>Harita verisi: OpenStreetMap</small>
+</div>
+<header id="ust">
+  <div class="baslik">
+    <span class="logo">⛑</span>
+    <div>
+      <b>Mahalle Tahliye Simülatörü</b>
+      <span id="projeBaslik" class="alt-baslik"></span>
+    </div>
+  </div>
+  <div class="ust-butonlar">
+    <details id="mahalleMenu" class="acilir">
+      <summary>Mahalle</summary>
+      <div class="acilir-ic">
+        <button id="btnOkul">Okul çevresi<span>Asıl çalışma alanımız</span></button>
+        <button id="btnOrnek">Örnek mahalle<span>Bina, nüfus ve parkları sen belirle (gerçek yer değil)</span></button>
+        <button id="btnCiz">Kendi mahalleni çiz<span>Yolu, binayı ve parkı sen koy (gerçek yer değil)</span></button>
+        <button id="btnOsm">Başka bir mahallede dene<span>Haritadan gerçek bir yer seç (yaklaşık sonuç)</span></button>
+        <button id="btnAc">Dosyadan aç<span>Kayıtlı proje (.json) ya da harita (.osm)</span></button>
+        <button id="btnKaydet">Projeyi kaydet<span>Açık projeyi dosya olarak indirir</span></button>
+        <div id="kayitliListe"></div>
+      </div>
+    </details>
+    <button id="btnTanit" title="Ekrandaki bölümleri kısaca tanıtır">Tanıtım</button>
+    <button id="btnAyrinti" title="Bütün veriler, değişkenler, tablolar ve karşılaştırma">Ayrıntılı ayarlar</button>
+    <button id="btnPanel" title="Sağdaki paneli gizler, haritayı büyütür">Paneli gizle</button>
+    <input type="file" id="dosyaAc" accept=".json,.osm,.xml,application/json" hidden>
+  </div>
+</header>
+
+<main>
+  <div id="sahne">
+    <div id="haritaKap">
+      <div id="baski"></div>
+      <div id="baskiKaynak"></div>
+      <div id="harita"></div>
+      <div id="uc" hidden>
+        <canvas tabindex="0" aria-label="Mahallenin 3B görünümü. Ok tuşlarıyla kaydırın, + ve − ile yaklaşın."></canvas>
+        <div class="uc-etiketler"></div>
+        <div class="uc-tuslar">
+          <button id="ucArti" title="Yaklaş">+</button>
+          <button id="ucEksi" title="Uzaklaş">−</button>
+          <button id="ucGenel" title="Genel bakış: mahallenin tamamını gösterir"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="#1f2933" stroke-width="1.7" stroke-linejoin="round"><path d="M2.5 9.5 L10 3 L17.5 9.5 M5 8 V16.5 H15 V8"/></svg></button>
+          <button id="ucKuzey" title="Kuzeyi yukarı al"><svg viewBox="0 0 20 20" width="16" height="16"><path d="M10 1 L14 10 L6 10 Z" fill="#dc2626"/><path d="M10 19 L6 10 L14 10 Z" fill="#94a3b8"/></svg></button>
+        </div>
+        <div id="kisiKart" hidden></div>
+        <div class="uc-kaynak"></div>
+      </div>
+    </div>
+
+    <!-- Oynatma çubuğu: haritanın altında durur, üstünü kapatmaz -->
+    <div id="oynat">
+      <button id="btnBaslat" class="ana">▶ Başlat</button>
+      <button id="btnSifirla" title="Simülasyonu başa alır">⟲</button>
+      <label class="yatay" title="Simülasyonun hızı. 1× gerçek zamandır."><span class="genis-yazi">Hız</span>
+        <select id="hiz">
+          <option value="1">1×</option>
+          <option value="5">5×</option>
+          <option value="10">10×</option>
+          <option value="30" selected>30×</option>
+          <option value="60">60×</option>
+          <option value="120">120×</option>
+          <option value="300">300×</option>
+        </select>
+      </label>
+      <div class="oy-bilgi">
+        <b id="oySure" title="Depremden sonra geçen süre (dakika:saniye)">0:00</b>
+        <div class="oy-orta">
+          <div class="oy-cubuk"><i id="oyUlasan"></i><i id="oyYolda"></i></div>
+          <span id="oyYazi"></span>
+        </div>
+      </div>
+      <div class="oy-uc sadece-3b">
+        <button id="ucIzle" title="Evinden çıkan bir kişiyi toplanma alanına kadar izler">Kişi izle</button>
+        <button id="ucDon" title="Mahallenin çevresinde yavaşça döner">Döndür</button>
+        <button id="ucResim" title="Görüntüyü rapor ve poster için resim dosyası olarak kaydeder">Resim</button>
+      </div>
+      <div class="arac-grup gorunum-sec" role="group" aria-label="Görünüm">
+        <button id="g2b" title="Düz harita: veri girmek ve yazdırmak için">2B</button>
+        <button id="g3b" title="Üç boyutlu mahalle">3B</button>
+      </div>
+    </div>
+  </div>
+
+  <aside id="panel">
+    <!-- Adım adım ekran (rehber.js doldurur) -->
+    <div id="rehber">
+      <nav id="adimlar" aria-label="Adımlar">
+        <button data-adim="sec"><small>1</small>Seç</button>
+        <button data-adim="izle"><small>2</small>İzle</button>
+        <button data-adim="tekrar"><small>3</small>Tekrarla</button>
+        <button data-adim="sonuc"><small>4</small>Sonuç</button>
+      </nav>
+      <div id="rehberIcerik"></div>
+      <div id="rehberAlt"></div>
+      <p id="rehberUyari">Bu bir simülasyondur, hangi binanın yıkılacağını göstermez.</p>
+    </div>
+
+    <!-- Ayrıntılı ayarlar -->
+    <div id="ayrinti">
+    <button id="btnAdimlar">‹ Adım adım ekrana dön</button>
+    <nav class="sekmeler">
+      <button data-sekme="veri" class="aktif"><small>1</small>Veri</button>
+      <button data-sekme="senaryo"><small>2</small>Senaryo</button>
+      <button data-sekme="sim"><small>3</small>Simülasyon</button>
+      <button data-sekme="sonuc"><small>4</small>Sonuçlar</button>
+      <button data-sekme="kars"><small>5</small>Karşılaştır</button>
+      <button data-sekme="yardim" title="Nasıl kullanılır?"><small>?</small>Yardım</button>
+    </nav>
+
+    <!-- 1. VERİ -->
+    <section id="s-veri" class="sekme aktif">
+      <div class="kutu">
+        <label>Proje adı <input id="projeAd" type="text"></label>
+        <div id="sentetikUyari" class="uyari" hidden>Bu ÖRNEK (sentetik) bir mahalledir; gerçek veri değildir. Araştırmada gerçek mahallenin haritası ve sahada toplanan veriler kullanılır.</div>
+        <div id="veriOzet" class="ozet-izgara"></div>
+      </div>
+
+      <details class="kutu">
+        <summary><h3>Veri kaynakları ve sağlama</h3><span>Hangi bilgi nereden geldi?</span></summary>
+        <div id="kaynakTablo"></div>
+      </details>
+
+      <div class="kutu">
+        <h3>Haritada düzenle</h3>
+        <div class="arac-grup">
+          <button data-arac="sec" class="aktif">Seç / düzenle</button>
+          <button data-arac="toplanma">+ Toplanma alanı</button>
+          <button data-arac="baglanti">+ Yeni geçiş</button>
+        </div>
+        <p class="ipucu" id="aracIpucu"></p>
+      </div>
+
+      <div class="kutu" id="secimKutu">
+        <h3>Seçili nesne</h3>
+        <div id="secimForm"><p class="ipucu">Haritada bir binaya, sokağa veya toplanma alanına tıklayın.</p></div>
+      </div>
+
+      <details class="kutu">
+        <summary><h3>Saha verisi (Excel / CSV)</h3><span>Listeyi indir, doldur, geri yükle</span></summary>
+        <div class="satir">
+          <button id="btnBinaCSV">Bina listesini indir</button>
+          <button id="btnSokakCSV">Sokak listesini indir</button>
+        </div>
+        <div class="satir"><button id="btnCSVYukle">Doldurulmuş CSV'yi yükle</button></div>
+        <input type="file" id="csvDosya" accept=".csv,.txt,text/csv" hidden>
+        <p class="ipucu">Nasıl doldurulur? <button type="button" class="bilgi" aria-label="Açıklama" data-ipucu="Listeyi indirin, Excel'de sahada topladığınız kat sayısı, yapım dönemi, sokak genişliği gibi değerleri doldurun, kaydedip buradan geri yükleyin.
+Yürüme süreleri ve park ölçümleri tablosu da buradan yüklenir.
+Kimlikler (B12, S5…) haritadaki numaralarla aynıdır; 2B haritada Görünüm → Numaraları göster'i açıp haritayı yazdırabilirsiniz (Ctrl+P).">i</button></p>
+      </details>
+
+      <details class="kutu">
+        <summary><h3>İBB mahalle bina verisi (İstanbul)</h3><span>Gezilmeyen binaları resmî dağılımla tamamlar</span></summary>
+        <p class="ipucu">Ne işe yarar? <button type="button" class="bilgi" aria-label="Açıklama" data-ipucu="İBB Açık Veri, &quot;Mahalle Bazlı Bina Sayıları&quot; (2017): her mahallenin yapım dönemi ve kat dağılımı.
+1) Sahada ölçtüğünüz binaların dağılımını resmî veriyle karşılaştırır.
+2) İstatistik mod: sahada gezilmemiş binalara bu dağılıma uygun özellikler atar.
+Yapım dönemi dışarıdan görülemediği için gezilen binalara da bu dağılımdan verilir.">i</button> &nbsp; Nasıl yorumlanır? <button type="button" class="bilgi" aria-label="Açıklama" data-ipucu="İstatistik modda binalar tek tek bilinmez; özellikler rastgele atanır. Bu yüzden yalnızca mahalle düzeyindeki sonuçlar (tahliye süresi, toplanma alanı yeterliliği, sokakların genel riski) yorumlanmalı, &quot;şu bina riskli&quot; denmemelidir.
+Farklı atama tohumlarıyla tekrarlayıp sonucun ne kadar değiştiğine bakın.">i</button></p>
+        <label>İlçe <select id="ibbIlce"></select></label>
+        <label>Mahalle <select id="ibbMahalle"></select></label>
+        <div id="ibbTablo"></div>
+        <div class="satir">
+          <label class="yatay">Atama tohumu <input id="ibbTohum" type="number" min="1" value="1" style="width:80px"></label>
+          <button id="btnIbbUygula">Eksik bilgilere uygula</button>
+          <button id="btnIbbKaldir">Atamaları kaldır</button>
+        </div>
+        <p class="ipucu">Kaynak: İBB Açık Veri Portalı (2017) <button type="button" class="bilgi" aria-label="Açıklama" data-ipucu-el="metinIbb">i</button></p>
+        <div id="metinIbb" hidden>Kaynak: İBB Açık Veri Portalı, <a href="https://data.ibb.gov.tr/dataset/mahalle-bazli-bina-analiz-verisi" target="_blank" rel="noopener">Mahalle Bazlı Bina Sayıları (2017)</a>,
+          <a href="https://data.ibb.gov.tr/license" target="_blank" rel="noopener">İBB Açık Veri Lisansı</a> kapsamında kamu sektörü bilgilerini içerir. Bu çalışma İBB tarafından onaylanmış değildir.</div>
+      </details>
+    </section>
+
+    <!-- 2. SENARYO -->
+    <section id="s-senaryo" class="sekme">
+      <div class="kutu">
+        <label>Senaryo adı <input id="senaryoAd" type="text" placeholder="ör. Gece – mevcut durum"></label>
+        <div class="satir">
+          <button id="btnVarsayilan">Varsayılan değerlere dön</button>
+        </div>
+        <p class="ipucu">Değişkenin üstüne gelince kaynağı açılır. <button type="button" class="bilgi" aria-label="Açıklama" data-ipucu="&quot;Varsayım&quot; yazan değişkenlerin kesin bir kaynağı yoktur; onlar için duyarlılık analizi yapın (değeri değiştirip sonucun ne kadar oynadığına bakın).
+Turuncu nokta: değer, programın varsayılanından farklı.
+Kaynakların tam listesi: belgeler/PARAMETRE_KAYNAKLARI.md">i</button></p>
+      </div>
+      <div class="kutu">
+        <h3>Deprem ne kadar güçlü?</h3>
+        <div id="hasarDuzeyleri"></div>
+        <p class="ipucu">Ya da ağır hasarlı bina oranını kendiniz yazın: <button type="button" class="bilgi" aria-label="Açıklama" data-ipucu="İBB kalibrasyonu (İstanbul için)
+İBB &quot;Olası Deprem Kayıp Tahminleri&quot; ilçe kitapçığındaki mahalle tablosundan (Mw 7,5 senaryosu) mahallenizin oranını hesaplayın: (çok ağır + ağır hasarlı bina) ÷ mahalledeki toplam bina × 100.
+Program deprem şiddetini, haritadaki binalarınızda ortalama aynı oranı verecek şekilde ayarlar.">i</button></p>
+        <div class="satir">
+          <label class="yatay">Hedef oran (%) <input id="kalibreHedef" type="number" min="0.01" max="90" step="0.01" style="width:90px"></label>
+          <button id="btnKalibre">Şiddeti ayarla</button>
+        </div>
+        <div id="kalibreSonuc" class="ipucu"></div>
+      </div>
+      <div id="paramForm"></div>
+    </section>
+
+    <!-- 3. SİMÜLASYON -->
+    <section id="s-sim" class="sekme">
+      <div class="kutu">
+        <h3>Tek koşu (canlı izleme)</h3>
+        <p class="ipucu">Haritanın altındaki <b>▶ Başlat</b> düğmesiyle izleyin.</p>
+        <div class="satir">
+          <label class="yatay">Koşu tohumu <button type="button" class="bilgi" aria-label="Açıklama" data-ipucu="Hangi binaların hasar göreceğini belirleyen sayı. Aynı tohum hep aynı depremi verir; başka tohum başka deprem demektir.">i</button> <input id="kosuTohum" type="number" min="1" style="width:90px"></label>
+          <button id="btnBaskaDeprem" title="Koşu tohumunu bir artırır">Başka bir deprem dene</button>
+        </div>
+        <label class="onay"><input type="checkbox" id="hasarsiz"> Hasarsız koşu (hiç bina yıkılmasaydı)</label>
+        <div id="canliOzet" class="ozet-izgara"></div>
+        <canvas id="canliGrafik" class="grafik"></canvas>
+      </div>
+      <details class="kutu">
+        <summary><h3>Haritadaki işaretler</h3><span>Hangi renk ne demek?</span></summary>
+        <ul class="isaretler">
+          <li><span class="nokta mavi"></span> Toplanma alanına yürüyen kişi</li>
+          <li><span class="nokta turuncu"></span> Yolu kapalı bulup rotasını değiştiren kişi</li>
+          <li><span class="nokta" style="background:#22a35a"></span> Toplanma alanına ulaşan kişi (3B)</li>
+          <li><span class="nokta" style="background:#dc2626"></span> Toplanma alanına sığmayan kişi (3B)</li>
+          <li><span class="nokta" style="background:#7e22ce"></span> Tüm yolları kapanan, binasının önünde bekleyen kişi (3B)</li>
+          <li><span class="kare kahve"></span> Göçen (çok ağır hasarlı) bina ve enkaz yayılma alanı</li>
+          <li><span class="kare" style="background:#f59e0b"></span> Ağır hasarlı ama ayakta kalan bina (içindekiler tahliye olur)</li>
+          <li><span class="carpi">✕</span> Enkazla kapanan yol noktası</li>
+          <li><span class="cizgi los"></span> Sokakta kalabalık (yeşil → kırmızı)</li>
+        </ul>
+      </details>
+    </section>
+
+    <!-- 4. SONUÇLAR -->
+    <section id="s-sonuc" class="sekme">
+      <div class="kutu">
+        <h3>Tekrarlı deney (Monte Carlo) <button type="button" class="bilgi" aria-label="Açıklama" data-ipucu="Hasar her depremde farklı olabileceği için simülasyon, senaryodaki koşu sayısı kadar farklı tohumla tekrarlanır. Önce bir de hasarsız referans koşu yapılır. Sonuçlar ortalama ± standart sapma olarak verilir.">i</button></h3>
+        <p class="ipucu">Çok sayıda deprem dener, ortalamasını verir.</p>
+        <div class="satir">
+          <button id="btnDeney" class="ana">Deneyi başlat</button>
+          <button id="btnDeneyIptal" hidden>İptal</button>
+        </div>
+        <div class="ilerleme" hidden><div id="ilerlemeCubuk"></div><span id="ilerlemeYazi"></span></div>
+      </div>
+      <div id="sonucIcerik"></div>
+    </section>
+
+    <!-- 5. KARŞILAŞTIRMA -->
+    <section id="s-kars" class="sekme">
+      <div id="karsIcerik"></div>
+    </section>
+
+    <!-- YARDIM -->
+    <section id="s-yardim" class="sekme">
+      <div class="kutu yardim">
+        <h3>Kısa yol</h3>
+        <p class="ipucu">Üstteki <b>Tanıtım</b> düğmesi ekranı 30 saniyede tanıtır. <b>Adım adım ekran</b> ise sırayla ilerler: depremi seç, izle, 100 kez dene, sonucu gör. Aşağısı bütün özellikleri kullanmak isteyenler içindir.</p>
+        <details open><summary><h3>Başka bir mahalleyi baştan incelemek</h3></summary>
+        <ol>
+          <li><b>Alanı seçin.</b> Üstteki <i>Mahalle → Başka bir mahallede dene</i>'ye basın, yerin adını arayın ya da haritada tıklayın. Turuncu çerçeve (500 m × 500 m) istediğiniz yerdeyken <i>Bu alanı getir</i>'e basın. Yollar ve binalar OpenStreetMap'ten gelir. İndirme başarısız olursa openstreetmap.org'da alanı seçip <i>Dışa aktar</i> ile <code>map.osm</code> dosyasını indirin ve <i>Mahalle → Dosyadan aç</i> ile yükleyin.</li>
+          <li><b>Toplanma alanlarını seçin.</b> Program haritadaki parkları önerir; bunlar resmî liste değildir. e-Devlet'teki "Acil Toplanma Alanı Sorgulama" hizmetinden mahallenizin toplanma alanlarını bulun. <i>+ Toplanma alanı</i> aracıyla haritaya ekleyip alanını (m²) girin.</li>
+          <li><b>Saha verisini girin.</b> Binaların kat sayısı, yapım dönemi, kullanım türü ve yumuşak kat durumu; sokakların kaldırımlar dahil genişliği ve park eden araç gibi engellerin kapladığı genişlik. Haritadan tek tek ya da CSV ile toplu girebilirsiniz.</li>
+          <li><b>Senaryoyu ayarlayın.</b> Gece/gündüz, deprem şiddeti, rota bilgisi… Her değişikliği not edin.</li>
+          <li><b>Canlı izleyin.</b> Haritanın altındaki <i>▶ Başlat</i> ile tek bir koşuyu izleyip modelin mantıklı davrandığını kontrol edin.</li>
+          <li><b>Deney yapın.</b> Sonuçlar sekmesinde tekrarlı deneyi çalıştırın. Risk haritalarını haritanın sağ üstündeki <i>Görünüm</i> menüsünden açın.</li>
+          <li><b>Karşılaştırın.</b> Sonucu karşılaştırmaya ekleyin, sonra bir çözüm önerisi deneyin (ör. yeni geçiş, park yasağı = engel 0, yeni toplanma alanı) ve tekrar deney yapın.</li>
+          <li><b>Kaydedin.</b> <i>Mahalle → Projeyi kaydet</i> ile .json dosyası alın. Her senaryoyu ayrı dosya olarak saklayın.</li>
+        </ol></details>
+        <details><summary><h3>3B görünüm</h3></summary>
+        <ul>
+          <li><b>Kaydır:</b> farenin sol tuşuyla sürükleyin. <b>Döndür ve eğ:</b> sağ tuşla (ya da Ctrl + sol tuş) sürükleyin. <b>Yaklaş:</b> tekerlek. Dokunmatik ekranda iki parmak kullanın.</li>
+          <li><b>Bilgi al:</b> bir binaya, sokağa ya da toplanma alanına tıklayın. <b>Kişi izle:</b> düğmeye basın ya da yakınlaşıp bir kişiye tıklayın.</li>
+          <li><b>Düğmeler:</b> ev = mahallenin tamamı, pusula = kuzey yukarı, <i>Döndür</i> = yavaşça çevirir, <i>Resim</i> = rapor ve poster için görüntü kaydeder.</li>
+          <li><b>Yazdırma:</b> <i>Görünüm → Haritayı yazdır</i> (Ctrl + P). Kâğıda düz (2B) harita çıkar.</li>
+          <li><b>Deney sonuçları</b> 3B'de tek tek gösterilir: sokak sonucuna bakarken binalar beyaz kalır. Hangisinin görüneceğini <i>Görünüm</i> menüsünden seçin.</li>
+          <li><b>Gerçek veri olanlar:</b> bina tabanı, kat sayısı, açık zemin kat, sokak genişliği, park eden araç sırası, toplanma alanı büyüklüğü. <b>Temsilî olanlar:</b> cephe ve çatı görünüşü, ağaçlar, çalışma alanı dışındaki binaların yüksekliği. Sokak eğimi gösterilmez ve hesaba katılmaz.</li>
+          <li>Kişiler sokağın eni boyunca dağıtılarak çizilir; hız, yol ve varış anı modelden gelir. 3B görünüm sonucu değiştirmez.</li>
+          <li>Harita ve uydu görüntüsü için internet gerekir.</li>
+        </ul></details>
+        <details><summary><h3>Ölçüm tanımları</h3></summary>
+        <ul>
+          <li><b>Sokak genişliği:</b> kaldırımlar dahil, karşılıklı bina/bahçe duvarı hizaları arasındaki yaya için kullanılabilir toplam genişlik (m).</li>
+          <li><b>Engel payı:</b> park eden araçlar, direkler, sabit tezgâhlar gibi kalıcı olarak kapanan genişlik (m).</li>
+          <li><b>T50 / T90:</b> tahliye edilebilir nüfusun %50'sinin / %90'ının toplanma alanına ulaştığı süre.</li>
+          <li><b>Mahsur:</b> çevresindeki tüm yollar enkazla kapandığı için hiçbir toplanma alanına ulaşamayan kişi.</li>
+          <li><b>Beklenen etkilenen kişi:</b> sokağın kapanma olasılığı × hasarsız durumda o sokağı kullanan kişi sayısı. Kritik sokakları gösterir.</li>
+        </ul></details>
+        <p class="ipucu">Model ayrıntıları ve formüller: <code>belgeler/MODEL_ACIKLAMASI.md</code>. Harita verisi © OpenStreetMap katkıcıları (ODbL). Uydu görüntüsü © Esri, Maxar, Earthstar Geographics.</p>
+      </div>
+    </section>
+    </div>
+  </aside>
+</main>
+
+<div id="bildirim" role="status" aria-live="polite"></div>
+<div id="ipucuKutu" role="tooltip" hidden></div>
+<div id="kart" hidden></div>
+<div id="ciz" hidden role="dialog" aria-modal="true" aria-labelledby="czBaslik">
+  <header>
+    <div><h1 id="czBaslik">Kendi mahalleni çiz</h1><span>Gerçek bir yer değildir. Bir kare 10 metredir.</span></div>
+    <button type="button" data-cz="kapat" aria-label="Çizimi kapat">✕ Kapat</button>
+  </header>
+  <div id="czSayfa">
+    <svg id="czSvg" role="img" aria-label="Mahalle çizim sayfası"><defs id="czDesen"><pattern id="czKare" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10"/></pattern></defs></svg>
+    <div class="cz-sayfa-dugme"><button type="button" data-cz="geri" id="czGeri">↶ Geri al</button><button type="button" data-cz="buyut">Sayfayı büyüt</button></div>
+    <div id="czUyari" role="status" aria-live="polite"></div>
+  </div>
+  <div id="czPanel">
+    <div id="czAyar"></div>
+    <div class="cz-alt">
+      <div id="czDurum"></div>
+      <button type="button" class="ana" id="czDene" data-cz="dene">3B'de depremi dene</button>
+      <div class="cz-ince"><button type="button" class="baglanti" data-cz="ornek">Hazır örnekten başla</button><button type="button" class="baglanti" data-cz="bosalt">Sayfayı temizle</button></div>
+    </div>
+  </div>
+</div>
+<div id="tur" hidden><div id="turVurgu"></div><div id="turKart" role="dialog" aria-modal="true" aria-label="Ekran tanıtımı"></div></div>
+
+<script src="kutuphane/leaflet.js"></script>
+<script src="kutuphane/three.min.js"></script>
+<script src="veri/ibb_mahalle_bina_2017.js"></script>
+<script src="veri/okul_projesi.js"></script>
+<script src="js/geo.js"></script>
+<script src="js/model.js"></script>
+<script src="js/veri.js"></script>
+<script src="js/grafik.js"></script>
+<script src="js/cizim.js"></script>
+<script src="js/kent3b.js"></script>
+<script src="js/olay3b.js"></script>
+<script src="js/gorunum3b.js"></script>
+<script src="js/cizer.js"></script>
+<script src="js/rehber.js"></script>
+<script src="js/arayuz.js"></script>
+</body>
+</html>
